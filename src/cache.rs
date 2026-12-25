@@ -2,9 +2,9 @@
 use halfbrown::hashmap;
 use serde::Serialize;
 #[cfg(not(feature = "simd-json"))]
-use serde_json::{to_string, Value as OwnedValue};
+use serde_json::{to_string, to_value, Value as OwnedValue};
 #[cfg(feature = "simd-json")]
-use simd_json::{to_string, OwnedValue};
+use simd_json::{serde::to_owned_value, to_string, OwnedValue};
 use twilight_cache_inmemory::{DefaultCacheModels, InMemoryCache, InMemoryCacheStats, UpdateCache};
 use twilight_model::{
     channel::{message::Sticker, Channel, StageInstance},
@@ -476,8 +476,34 @@ impl Guilds {
                         widget_enabled: guild.widget_enabled(),
                     };
 
+                    let mut guild_value = {
+                        #[cfg(not(feature = "simd-json"))]
+                        {
+                            to_value(&new_guild).unwrap()
+                        }
+                        #[cfg(feature = "simd-json")]
+                        {
+                            to_owned_value(&new_guild).unwrap()
+                        }
+                    };
+                    if let OwnedValue::Object(ref mut object) = guild_value {
+                        if !object.contains_key("guild_scheduled_events") {
+                            let empty_events = {
+                                #[cfg(not(feature = "simd-json"))]
+                                {
+                                    to_value(Vec::<GuildScheduledEvent>::new()).unwrap()
+                                }
+                                #[cfg(feature = "simd-json")]
+                                {
+                                    to_owned_value(Vec::<GuildScheduledEvent>::new()).unwrap()
+                                }
+                            };
+                            object.insert(String::from("guild_scheduled_events"), empty_events);
+                        }
+                    }
+
                     to_string(&Payload {
-                        d: new_guild,
+                        d: guild_value,
                         op: OpCode::Dispatch,
                         t: "GUILD_CREATE",
                         s: *sequence,
