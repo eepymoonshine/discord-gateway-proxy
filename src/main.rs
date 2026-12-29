@@ -40,6 +40,7 @@ use crate::config::CONFIG;
 
 mod auth;
 mod cache;
+mod channel_cache;
 mod config;
 mod db_config;
 mod deserializer;
@@ -142,7 +143,7 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .message_cache_size(0)
                 .build(),
         );
-        let guild_cache = cache::Guilds::new(cache.clone());
+        let guild_cache = cache::Guilds::new(cache.clone(), CONFIG.cache.channels);
 
         let ready = state::Ready::new();
 

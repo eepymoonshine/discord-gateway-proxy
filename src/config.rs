@@ -221,10 +221,8 @@ impl From<Cache> for ResourceType {
     fn from(cache: Cache) -> Self {
         let mut resource_types = Self::GUILD | Self::USER_CURRENT;
 
-        if cache.channels {
-            resource_types |= Self::CHANNEL;
-        }
-
+        // Channels are cached by `channel_cache::ChannelCache` as raw JSON
+        // instead of twilight's channel resource.
         if cache.emojis {
             resource_types |= Self::EMOJI;
         }

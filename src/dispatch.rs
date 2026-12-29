@@ -367,7 +367,11 @@ pub fn update_shard_statistics(
     metrics::gauge!("gateway_cache_presences", "shard" => shard_id.to_string())
         .set(stats.presences() as f64);
     metrics::gauge!("gateway_cache_channels", "shard" => shard_id.to_string())
-        .set(stats.channels() as f64);
+        .set(shard_state.guilds.channel_count() as f64);
+    metrics::gauge!("gateway_cache_thread_channels", "shard" => shard_id.to_string())
+        .set(shard_state.guilds.thread_channel_count() as f64);
+    metrics::gauge!("gateway_cache_channel_bytes", "shard" => shard_id.to_string())
+        .set(shard_state.guilds.channel_bytes() as f64);
     metrics::gauge!("gateway_cache_roles", "shard" => shard_id.to_string())
         .set(stats.roles() as f64);
     metrics::gauge!("gateway_cache_unavailable_guilds", "shard" => shard_id.to_string())
