@@ -14,7 +14,7 @@ use std::{
 use crate::{cache, config::CONFIG, dispatch::BroadcastMessage, model::JsonObject};
 
 const SESSION_TTL: Duration = Duration::from_secs(30 * 60);
-const OFFLINE_EVENT_BUFFER_LIMIT: usize = 200;
+const OFFLINE_EVENT_BUFFER_LIMIT: usize = 100;
 /// How long a voice owner may stay disconnected before the bot leaves its call.
 pub const VOICE_OWNER_GRACE: Duration = Duration::from_secs(60);
 
@@ -376,6 +376,14 @@ impl Inner {
             0 => None,
             id => Some(id),
         }
+    }
+
+    pub fn session_count(&self) -> usize {
+        self.sessions.read().unwrap().len()
+    }
+
+    pub fn active_client_connection_count(&self) -> usize {
+        self.active_client_connections.read().unwrap().len()
     }
 
     pub fn is_client_connected(&self, client_id: &str) -> bool {

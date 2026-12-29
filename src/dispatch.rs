@@ -172,7 +172,7 @@ pub async fn events(
         if now.duration_since(last_metrics_update) > TEN_SECONDS {
             let latencies = shard.latency().recent();
             let info = shard.state();
-            update_shard_statistics(&shard_id_str, &shard_state, info, latencies);
+            update_shard_statistics(&shard_id_str, &shard_state, &state, info, latencies);
             last_metrics_update = now;
         }
 
@@ -329,9 +329,22 @@ fn start_wake_typing_for_disconnected_clients(state: &State, guild_id: u64, chan
     }
 }
 
+#[cfg(target_os = "linux")]
+fn process_rss_bytes() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let resident_pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    Some(resident_pages * 4096)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_rss_bytes() -> Option<u64> {
+    None
+}
+
 pub fn update_shard_statistics(
     shard_id: &str,
     shard_state: &Arc<ShardState>,
+    state: &State,
     connection_status: ConnectionState,
     latencies: &[Duration],
 ) {
@@ -356,28 +369,37 @@ pub fn update_shard_statistics(
     metrics::histogram!("gateway_shard_status", "shard" => shard_id.to_string())
         .record(connection_status);
 
-    let stats = shard_state.guilds.stats();
+    if let Some(rss) = process_rss_bytes() {
+        metrics::gauge!("gateway_rss_bytes").set(rss as f64);
+    }
+    metrics::gauge!("gateway_sessions").set(state.session_count() as f64);
+    metrics::gauge!("gateway_active_client_connections")
+        .set(state.active_client_connection_count() as f64);
+
+    let cache_stats = shard_state.guilds.stats();
 
     metrics::gauge!("gateway_cache_emojis", "shard" => shard_id.to_string())
-        .set(stats.emojis() as f64);
+        .set(cache_stats.emojis() as f64);
     metrics::gauge!("gateway_cache_guilds", "shard" => shard_id.to_string())
-        .set(stats.guilds() as f64);
+        .set(cache_stats.guilds() as f64);
     metrics::gauge!("gateway_cache_members", "shard" => shard_id.to_string())
-        .set(stats.members() as f64);
+        .set(cache_stats.members() as f64);
     metrics::gauge!("gateway_cache_presences", "shard" => shard_id.to_string())
-        .set(stats.presences() as f64);
+        .set(cache_stats.presences() as f64);
     metrics::gauge!("gateway_cache_channels", "shard" => shard_id.to_string())
         .set(shard_state.guilds.channel_count() as f64);
     metrics::gauge!("gateway_cache_thread_channels", "shard" => shard_id.to_string())
         .set(shard_state.guilds.thread_channel_count() as f64);
     metrics::gauge!("gateway_cache_channel_bytes", "shard" => shard_id.to_string())
         .set(shard_state.guilds.channel_bytes() as f64);
+    metrics::gauge!("gateway_cache_shell_bytes", "shard" => shard_id.to_string())
+        .set(shard_state.guilds.shell_bytes() as f64);
     metrics::gauge!("gateway_cache_roles", "shard" => shard_id.to_string())
-        .set(stats.roles() as f64);
+        .set(cache_stats.roles() as f64);
     metrics::gauge!("gateway_cache_unavailable_guilds", "shard" => shard_id.to_string())
-        .set(stats.unavailable_guilds() as f64);
+        .set(cache_stats.unavailable_guilds() as f64);
     metrics::gauge!("gateway_cache_users", "shard" => shard_id.to_string())
-        .set(stats.users() as f64);
+        .set(cache_stats.users() as f64);
     metrics::gauge!("gateway_cache_voice_states", "shard" => shard_id.to_string())
-        .set(stats.voice_states() as f64);
+        .set(cache_stats.voice_states() as f64);
 }

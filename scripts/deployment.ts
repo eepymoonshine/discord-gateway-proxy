@@ -96,6 +96,10 @@ async function main() {
         regions: ['iad'],
         env: {
             ...env,
+            // Return freed pages to the OS immediately instead of retaining
+            // them, so RSS tracks live allocations rather than high-water marks.
+            MIMALLOC_PURGE_DELAY: '0',
+            MIMALLOC_RESET_DELAY: '0',
             DIRECT_DATABASE_URL: directDatabaseUrl,
             CONFIG: JSON.stringify(config),
         },

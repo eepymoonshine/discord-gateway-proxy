@@ -162,6 +162,11 @@ impl Guilds {
         self.channels.bytes()
     }
 
+    pub fn shell_bytes(&self) -> usize {
+        let shells = self.shells.lock().unwrap();
+        shells.values().map(|shell| shell.len()).sum()
+    }
+
     /// Get a READY payload for the client.
     ///
     /// If `authorized_guilds` is Some, only those guilds are included in the READY.
