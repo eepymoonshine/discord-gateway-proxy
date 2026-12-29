@@ -11,7 +11,7 @@ use std::{
     io,
     sync::{
         atomic::{AtomicU64, Ordering},
-        LazyLock, RwLock,
+        Arc, LazyLock, RwLock,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -32,6 +32,21 @@ const FULL_RECONCILE_INTERVAL_SECS: u64 = 60;
 const DB_HEALTH_CHECK_INTERVAL_SECS: u64 = 10;
 const LISTEN_CHANNEL: &str = "gateway_clients_changed";
 static LAST_SUCCESSFUL_SYNC_UNIX_SECS: AtomicU64 = AtomicU64::new(0);
+
+fn rustls_client_config() -> rustls::ClientConfig {
+    let root_store: rustls::RootCertStore =
+        webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect();
+    // rustls deprecates the ring provider because it lacks post-quantum
+    // algorithms; this crate is ring-only (rustls feature "ring", no
+    // aws-lc-rs), so it is still the only provider available.
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("ring crypto provider supports default protocol versions")
+        .with_root_certificates(root_store)
+        .with_no_client_auth()
+}
 
 fn signal_initial_sync_ready(initial_sync_ready_tx: &mut Option<tokio::sync::oneshot::Sender<()>>) {
     let Some(initial_sync_ready_tx) = initial_sync_ready_tx.take() else {
@@ -281,11 +296,7 @@ async fn run_realtime_loop(
     initial_sync_ready_tx: &mut Option<tokio::sync::oneshot::Sender<()>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Query connection: regular SELECT/DDL work.
-    let root_store =
-        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let rustls_config = rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth();
+    let rustls_config = rustls_client_config();
     let tls = tokio_postgres_rustls::MakeRustlsConnect::new(rustls_config);
 
     let (query_client, query_connection) = tokio_postgres::connect(database_url, tls).await?;
@@ -298,11 +309,7 @@ async fn run_realtime_loop(
     install_database_objects(&query_client).await?;
 
     // Listener connection: dedicated session for LISTEN/NOTIFY.
-    let root_store =
-        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let rustls_config = rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth();
+    let rustls_config = rustls_client_config();
     let listener_tls = tokio_postgres_rustls::MakeRustlsConnect::new(rustls_config);
 
     let (listener_client, mut listener_connection) =
@@ -485,11 +492,7 @@ async fn run_poll_loop(
 ) -> Result<(), tokio_postgres::Error> {
     // PlanetScale requires TLS. Build a rustls connector with Mozilla root CAs
     // so sslmode=require (or higher) works.
-    let root_store =
-        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let rustls_config = rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth();
+    let rustls_config = rustls_client_config();
     let tls = tokio_postgres_rustls::MakeRustlsConnect::new(rustls_config);
 
     let (client, connection) = tokio_postgres::connect(database_url, tls).await?;
